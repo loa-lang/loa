@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .library(name: "Loa", targets: ["Loa"]),
+        .executable(name: "loa_generate", targets: ["LoaGenerate"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swift-lco/Errors.git", branch: "master"),
@@ -13,6 +14,7 @@ let package = Package(
         .package(url: "https://github.com/swift-langs/Grammar.git", branch: "master"),
         .package(url: "https://github.com/swift-langs/Parsing.git", branch: "master"),
         .package(url: "https://github.com/swift-lco/Position.git", branch: "master"),
+        .package(url: "https://github.com/swift-lco/Writers.git", branch: "master"),
     ],
     targets: [
         .target(
@@ -24,6 +26,14 @@ let package = Package(
                 .product(name: "GrammarParsing", package: "Parsing"),
                 .product(name: "Parsing", package: "Parsing"),
                 .product(name: "Position", package: "Position"),
+            ]
+        ),
+        .executableTarget(
+            name: "LoaGenerate",
+            dependencies: [
+                "Loa",
+                .product(name: "GrammarTreeSitter", package: "Grammar"),
+                .product(name: "Writers", package: "Writers"),
             ]
         ),
     ]

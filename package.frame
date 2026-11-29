@@ -1,0 +1,9 @@
+import Executable;
+
+let package: Package = .{
+    .deploy = .{
+        .products = [
+            "loa_generate",
+        ],
+    },
+};
