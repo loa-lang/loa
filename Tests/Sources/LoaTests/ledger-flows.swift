@@ -8,6 +8,25 @@ extension LoaTestSuite {
             let first = try await SendFake.run(FakeExecutor { _ in .value(SendFake.receipt) })
             let data = try JSONEncoder().encode(first.ledger)
             let decoded = try JSONDecoder().decode(Loa.Ledger.self, from: data)
+            let text = String(decoding: data, as: UTF8.self)
+            try Expect.equal(text.contains("_0"), false, "named keys only: \(text.prefix(300))")
+            try Expect.equal(text.contains(#""kind":"completed""#), true, "entries name their kind")
+
+            let values: [Loa.Value] = [
+                .null, true, 3, 2.5, "x", ["a", 1],
+                .dictionary([.init("k", .null)]),
+                record("Receipt", ["id": "m1", "n": .null]),
+                .case(.init("minutes", [.init(nil, 30)])),
+                .failure(.init("offline", function: "mail.search")),
+            ]
+            let roundTrip = try JSONDecoder().decode([Loa.Value].self, from: JSONEncoder().encode(values))
+            try Expect.equal(roundTrip, values, "every value round-trips exactly")
+            let settled: [Loa.LedgerEntry.Kind] = [
+                .settled(try Expect.unwrapCall(first.ledger.entries.first?.call), done: true, value: nil, by: .owner),
+                .settled(try Expect.unwrapCall(first.ledger.entries.first?.call), done: true, value: .null, by: .check),
+            ]
+            let settledRoundTrip = try JSONDecoder().decode([Loa.LedgerEntry.Kind].self, from: JSONEncoder().encode(settled))
+            try Expect.equal(settledRoundTrip, settled, "no value and a null value stay apart")
             try Expect.equal(decoded.entries, first.ledger.entries, "the same entries")
             try Expect.equal(decoded.runs, first.ledger.runs, "the same run count")
             let executor = FakeExecutor { _ in .value(SendFake.receipt) }
