@@ -1,8 +1,64 @@
+import Foundation
 import Loa
 import Testing
 
 extension LoaTestSuite {
     static let ledgerSuite = TestSuite("ledger", title: "Ledger: identities, entries and reuse") {
+        Test("a ledger survives JSON: a run from the decoded ledger reuses and does not resend") {
+            let first = try await SendFake.run(FakeExecutor { _ in .value(SendFake.receipt) })
+            let data = try JSONEncoder().encode(first.ledger)
+            let decoded = try JSONDecoder().decode(Loa.Ledger.self, from: data)
+            try Expect.equal(decoded.entries, first.ledger.entries, "the same entries")
+            try Expect.equal(decoded.runs, first.ledger.runs, "the same run count")
+            let executor = FakeExecutor { _ in .value(SendFake.receipt) }
+            let second = try await SendFake.run(ledger: decoded, executor)
+            let calls = await executor.calls
+            try Expect.equal(calls.count, 0, "not sent again")
+            try Expect.equal(second.value("sent"), SendFake.receipt, "the recorded value")
+        }
+
+        Test("a program of several files: pages share bindings, locations name the file") {
+            let survey = Loa.Sources.File(name: "survey.loa", text: """
+                page survey {
+                    let n = 2;
+                }
+                """)
+            let use = Loa.Sources.File(name: "use.loa", text: """
+                page use {
+                    let m = survey.n + 1;
+                }
+                """)
+            let result = try await Loa.run(
+                Loa.Sources([survey, use]),
+                catalog: TestCatalog.catalog,
+                executor: FakeExecutor()
+            )
+            try Expect.equal(result.value("m", page: "use"), 3, "a later file reads an earlier page")
+
+            let broken = Loa.Sources.File(name: "broken.loa", text: """
+                page broken {
+                    let x = mail.serch(
+                        text: "a"
+                    );
+                }
+                """)
+            var diagnostics: [String] = []
+            do {
+                _ = try await Loa.run(Loa.Sources([survey, broken]), catalog: TestCatalog.catalog, executor: FakeExecutor())
+            } catch let failure as Loa.CheckFailure {
+                diagnostics = failure.diagnostics.map { "\($0.file ?? "-"):\($0.line ?? 0)" }
+            }
+            try Expect.equal(diagnostics, ["broken.loa:2"], "the file and its own line")
+
+            var syntax = ""
+            do {
+                _ = try Loa.parse(Loa.Sources([survey, .init(name: "bad.loa", text: "page bad {\n    let = 1;\n}")]))
+            } catch let failure as Loa.SyntaxFailure {
+                syntax = "\(failure.file ?? "-"):\(failure.line ?? 0)"
+            }
+            try Expect.equal(syntax, "bad.loa:2", "a syntax failure names its file")
+        }
+
         Test("calls get identities from their binding, loop element and arguments") {
             let result = try await Loa.run(Fixtures.mail, catalog: TestCatalog.catalog, executor: FakeExecutor(MailFake.answer))
             let places = result.ledger.executed(run: 1).map(\.identity.place)

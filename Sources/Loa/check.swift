@@ -12,18 +12,21 @@ public extension Loa {
         public let range: SourceRange
         /// Extra context, such as the signature of the function a call failed against.
         public let note: String?
+        /// The file, when the program came from several (`Sources`).
+        public var file: String?
         public var line: Int?
         public var column: Int?
 
         public var description: String {
-            let position = line.flatMap { line in column.map { "\(line):\($0): " } } ?? ""
+            let position = line.flatMap { line in column.map { "\(file.map { "\($0):" } ?? "")\(line):\($0): " } } ?? ""
             let note = note.map { "\n    \($0)" } ?? ""
             return "\(position)\(severity.rawValue): \(message)\(note)"
         }
 
-        func located(in map: Position.TextMap) -> Self {
+        func located(in sources: Sources) -> Self {
             var located = self
-            let location = Loa.location(of: range.lowerBound, in: map)
+            let location = sources.location(of: range.lowerBound)
+            located.file = location?.file
             located.line = location?.line
             located.column = location?.column
             return located
@@ -64,11 +67,16 @@ public extension Loa {
 
     /// Parses and checks a source; diagnostics carry their line and column.
     static func check(_ source: String, catalog: Catalog, filePath: String? = nil) throws -> CheckResult {
-        let program = try parse(source, filePath: filePath)
+        try check(Sources(source), catalog: catalog, filePath: filePath)
+    }
+
+    /// Parses and checks a program of several files; diagnostics carry their file, line
+    /// and column.
+    static func check(_ sources: Sources, catalog: Catalog, filePath: String? = nil) throws -> CheckResult {
+        let program = try parse(sources, filePath: filePath)
         let result = check(program, catalog: catalog)
-        let map = Position.TextMap(source: source)
         return CheckResult(
-            diagnostics: result.diagnostics.map { $0.located(in: map) },
+            diagnostics: result.diagnostics.map { $0.located(in: sources) },
             effects: result.effects
         )
     }

@@ -138,7 +138,7 @@ public extension Loa {
     }
 
     /// Whether running a call again is harmless.
-    enum Repeats: String, Sendable, Hashable {
+    enum Repeats: String, Sendable, Codable, Hashable {
         /// Running it again gives the same state: reads, writing exact content.
         case safe
         /// Must not repeat by accident: it runs once per generation; `again` asks the owner
@@ -149,7 +149,7 @@ public extension Loa {
     }
 
     /// What running a call does to the world, ordered from harmless to consequential.
-    enum Effect: String, Sendable, Comparable, CaseIterable {
+    enum Effect: String, Sendable, Codable, Comparable, CaseIterable {
         case pure
         case read
         case ask

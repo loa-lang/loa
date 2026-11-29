@@ -7,6 +7,7 @@ public extension Loa {
     struct SyntaxFailure: Error, Sendable, CustomStringConvertible {
         public let message: String
         public let offset: Int?
+        public var file: String?
         public var line: Int?
         public var column: Int?
 
@@ -17,13 +18,18 @@ public extension Loa {
 
         public var description: String {
             guard let line, let column else { return message }
-            return "\(line):\(column): \(message)"
+            return "\(file.map { "\($0):" } ?? "")\(line):\(column): \(message)"
         }
 
         func located(in source: String) -> Self {
+            located(in: Sources(source))
+        }
+
+        func located(in sources: Sources) -> Self {
             guard let offset else { return self }
             var failure = self
-            let location = Loa.location(of: offset, in: Position.TextMap(source: source))
+            let location = sources.location(of: offset)
+            failure.file = location?.file
             failure.line = location?.line
             failure.column = location?.column
             return failure

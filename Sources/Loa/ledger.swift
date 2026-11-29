@@ -7,7 +7,7 @@ public extension Loa {
     ///   other statements by `_`, with an ordinal among such call sites of the function.
     /// - `iteration`: one key per enclosing loop, from the element (`account=levi`).
     /// - `arguments`: a hash of the argument values.
-    struct CallIdentity: Sendable, Hashable, CustomStringConvertible {
+    struct CallIdentity: Sendable, Codable, Hashable, CustomStringConvertible {
         public let page: String?
         public let site: String
         public let iteration: [String]
@@ -30,7 +30,7 @@ public extension Loa {
     }
 
     /// One call as the ledger records it.
-    struct CallRecord: Sendable, Hashable {
+    struct CallRecord: Sendable, Codable, Hashable {
         public let identity: CallIdentity
         /// `mail.search`.
         public let function: String
@@ -62,15 +62,15 @@ public extension Loa {
     }
 
     /// Who settled an unknown outcome.
-    enum SettledBy: String, Sendable, Hashable {
+    enum SettledBy: String, Sendable, Codable, Hashable {
         /// The domain's settle check.
         case check
         /// The owner, from the interface.
         case owner
     }
 
-    struct LedgerEntry: Sendable, Hashable {
-        public enum Kind: Sendable, Hashable {
+    struct LedgerEntry: Sendable, Codable, Hashable {
+        public enum Kind: Sendable, Hashable, Codable {
             /// Written before the call is handed to the executor.
             case intended(CallRecord)
             case completed(CallRecord, Value)
@@ -144,7 +144,7 @@ public extension Loa {
 
     /// The record of a program's runs: every call and every value bound, in order. Entries
     /// are only appended; a rerun adds to the same ledger.
-    struct Ledger: Sendable {
+    struct Ledger: Sendable, Codable {
         public private(set) var entries: [LedgerEntry] = []
         /// Runs started on this ledger.
         public private(set) var runs = 0
@@ -318,8 +318,8 @@ public extension Loa {
     }
 
     /// What the program asks the owner, or a pause.
-    struct Question: Sendable, Hashable {
-        public enum Kind: String, Sendable, Hashable {
+    struct Question: Sendable, Codable, Hashable {
+        public enum Kind: String, Sendable, Codable, Hashable {
             /// `ask(…)`: wants an answer.
             case question
             /// `suspend(…)`: wants the owner to continue; the answer is ignored.

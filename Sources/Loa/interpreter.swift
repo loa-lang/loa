@@ -26,6 +26,7 @@ public extension Loa {
         public let call: CallRecord
         public let page: String?
         public let range: SourceRange
+        public var file: String?
         public var line: Int?
         public var column: Int?
 
@@ -47,13 +48,14 @@ public extension Loa {
         }
 
         public var description: String {
-            let position = line.flatMap { line in column.map { "\(line):\($0): " } } ?? ""
+            let position = line.flatMap { line in column.map { "\(file.map { "\($0):" } ?? "")\(line):\($0): " } } ?? ""
             return "\(position)\(message)"
         }
 
-        func located(in map: Position.TextMap) -> Self {
+        func located(in sources: Sources) -> Self {
             var located = self
-            let location = Loa.location(of: range.lowerBound, in: map)
+            let location = sources.location(of: range.lowerBound)
+            located.file = location?.file
             located.line = location?.line
             located.column = location?.column
             return located
@@ -66,6 +68,7 @@ public extension Loa {
         public let range: SourceRange
         /// The page that stopped; nil for top-level statements.
         public let page: String?
+        public var file: String?
         public var line: Int?
         public var column: Int?
 
@@ -76,14 +79,15 @@ public extension Loa {
         }
 
         public var description: String {
-            let position = line.flatMap { line in column.map { "\(line):\($0): " } } ?? ""
+            let position = line.flatMap { line in column.map { "\(file.map { "\($0):" } ?? "")\(line):\($0): " } } ?? ""
             let page = page.map { " (page \($0))" } ?? ""
             return "\(position)\(message)\(page)"
         }
 
-        func located(in map: Position.TextMap) -> Self {
+        func located(in sources: Sources) -> Self {
             var located = self
-            let location = Loa.location(of: range.lowerBound, in: map)
+            let location = sources.location(of: range.lowerBound)
+            located.file = location?.file
             located.line = location?.line
             located.column = location?.column
             return located
@@ -160,11 +164,32 @@ public extension Loa {
         options: RunOptions = .init(),
         filePath: String? = nil
     ) async throws -> RunResult {
-        let program = try parse(source, filePath: filePath)
+        try await run(
+            Sources(source),
+            catalog: catalog,
+            executor: executor,
+            globals: globals,
+            ledger: ledger,
+            options: options,
+            filePath: filePath
+        )
+    }
+
+    /// Parses, checks and runs a program of several files (a goal's pages, in order).
+    /// Locations in failures, suspensions and diagnostics name the file.
+    static func run(
+        _ sources: Sources,
+        catalog: Catalog,
+        executor: any Executor,
+        globals: [String: Value] = [:],
+        ledger: Ledger = .init(),
+        options: RunOptions = .init(),
+        filePath: String? = nil
+    ) async throws -> RunResult {
+        let program = try parse(sources, filePath: filePath)
         let checked = check(program, catalog: catalog)
-        let map = Position.TextMap(source: source)
         guard checked.isValid else {
-            throw CheckFailure(diagnostics: checked.errors.map { $0.located(in: map) })
+            throw CheckFailure(diagnostics: checked.errors.map { $0.located(in: sources) })
         }
         let result = await run(
             program,
@@ -178,8 +203,8 @@ public extension Loa {
             pages: result.pages,
             bindings: result.bindings,
             completed: result.completed,
-            failure: result.failure?.located(in: map),
-            suspension: result.suspension?.located(in: map),
+            failure: result.failure?.located(in: sources),
+            suspension: result.suspension?.located(in: sources),
             interruption: result.interruption,
             ledger: result.ledger,
             run: result.run

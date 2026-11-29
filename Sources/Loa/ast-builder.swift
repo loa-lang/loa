@@ -4,11 +4,16 @@ import GrammarParsing
 public extension Loa {
     /// Parses a Loa source into its abstract syntax.
     static func parse(_ source: String, filePath: String? = nil) throws -> Program {
-        let tree = try syntax(source, filePath: filePath)
+        try parse(Sources(source), filePath: filePath)
+    }
+
+    /// Parses a program of several files; a syntax failure names its file.
+    static func parse(_ sources: Sources, filePath: String? = nil) throws -> Program {
         do {
+            let tree = try syntax(sources.text, filePath: filePath)
             return try ASTBuilder().program(tree)
         } catch let failure as SyntaxFailure {
-            throw failure.located(in: source)
+            throw failure.located(in: sources)
         }
     }
 }

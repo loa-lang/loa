@@ -3,7 +3,7 @@ import Foundation
 public extension Loa {
     /// A value at run time. Records and dictionaries keep their order, so output reads in the
     /// order it was written or returned.
-    indirect enum Value: Sendable, Hashable, CustomStringConvertible {
+    indirect enum Value: Sendable, Codable, Hashable, CustomStringConvertible {
         case null
         case bool(Bool)
         case int(Int)
@@ -57,7 +57,7 @@ public extension Loa {
         }
     }
 
-    struct Entry: Sendable, Hashable {
+    struct Entry: Sendable, Codable, Hashable {
         public var key: Value
         public var value: Value
 
@@ -67,7 +67,7 @@ public extension Loa {
         }
     }
 
-    struct FieldValue: Sendable, Hashable {
+    struct FieldValue: Sendable, Codable, Hashable {
         public let name: String
         public var value: Value
 
@@ -78,7 +78,7 @@ public extension Loa {
     }
 
     /// A record: the fields of `.{ … }`, a tool result, or a page's bindings.
-    struct RecordValue: Sendable, Hashable, CustomStringConvertible {
+    struct RecordValue: Sendable, Codable, Hashable, CustomStringConvertible {
         /// The declared type, when known (`Triage`, `Account`).
         public var name: String?
         public var fields: [FieldValue]
@@ -109,7 +109,7 @@ public extension Loa {
         }
     }
 
-    struct CaseValue: Sendable, Hashable, CustomStringConvertible {
+    struct CaseValue: Sendable, Codable, Hashable, CustomStringConvertible {
         public let name: String
         public let arguments: [ArgumentValue]
 
@@ -124,7 +124,7 @@ public extension Loa {
         }
     }
 
-    struct ArgumentValue: Sendable, Hashable, CustomStringConvertible {
+    struct ArgumentValue: Sendable, Codable, Hashable, CustomStringConvertible {
         /// nil for a positional argument.
         public let label: String?
         public let value: Value
@@ -140,7 +140,7 @@ public extension Loa {
     }
 
     /// Why a call failed, as the program sees it.
-    struct Failure: Sendable, Hashable, CustomStringConvertible {
+    struct Failure: Sendable, Codable, Hashable, CustomStringConvertible {
         public let message: String
         /// `mail.search`, or a method such as `only`.
         public let function: String?
@@ -168,7 +168,7 @@ public extension Loa {
 
     /// A call the host holds for review (an intent): it has not run, and the program goes
     /// on without its value until something reads it.
-    struct Deferral: Sendable, Hashable {
+    struct Deferral: Sendable, Codable, Hashable {
         /// The host's reference for it, such as an intent id.
         public let reference: String
         public let call: CallRecord
