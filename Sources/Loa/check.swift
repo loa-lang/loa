@@ -535,7 +535,7 @@ final class Checker {
         case .record(let record):
             if let field = record.field(named: name) { return .value(field.type) }
             // Every call result can be inspected for failure instead of stopping the page.
-            if name == "failed" { return .value(.bool) }
+            if name == "failed" || name == "deferred" { return .value(.bool) }
             if name == "error" { return .value(.optional(.any)) }
             error("\(base) has no field '\(name)'.\(suggest(name, record.fields.map(\.name)))", range)
             return .value(.any)

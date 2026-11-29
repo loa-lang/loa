@@ -90,6 +90,9 @@ public extension Loa {
             case reused(CallRecord, Value, from: Int)
             /// The host holds the call until it is approved; it did not run.
             case pending(CallRecord, String)
+            /// The host stored the call for review under a reference (an intent) and the run
+            /// went on without it; it did not run.
+            case deferred(CallRecord, reference: String)
             /// The program asked the owner (`ask`) or paused (`suspend`).
             case asked(CallRecord, Question)
             /// The owner's answer to a question or a pause.
@@ -110,7 +113,7 @@ public extension Loa {
             switch kind {
             case .intended(let call), .completed(let call, _), .failed(let call, _), .not_run(let call, _),
                  .unknown(let call, _), .settled(let call, _, _, _), .released(let call, _, _), .reused(let call, _, _),
-                 .pending(let call, _), .asked(let call, _), .answered(let call, _):
+                 .pending(let call, _), .deferred(let call, _), .asked(let call, _), .answered(let call, _):
                 call
             case .bound:
                 nil
@@ -128,6 +131,9 @@ public extension Loa {
         case done(Value, entry: LedgerEntry)
         /// Started without a known outcome; must be settled before anything repeats it.
         case unknown(LedgerEntry)
+        /// Held for review under `reference`; asked again with `resolve(deferred:call:)`,
+        /// never performed a second time while it waits.
+        case deferred(reference: String, entry: LedgerEntry)
     }
 
     /// A ledger operation the state of the call does not allow.
@@ -191,6 +197,8 @@ public extension Loa {
                 // An intent without an outcome: the process stopped in between.
                 case .intended, .unknown:
                     return .unknown(entry)
+                case .deferred(_, let reference):
+                    return .deferred(reference: reference, entry: entry)
                 case .bound, .asked, .answered:
                     continue
                 }
@@ -206,6 +214,20 @@ public extension Loa {
                 guard let call = entry.call, !seen.contains(call.identity) else { continue }
                 seen.insert(call.identity)
                 if case .unknown = state(of: call.identity) { result.insert(call, at: 0) }
+            }
+            return result
+        }
+
+        /// Calls held for review and not yet resolved, with the host's references.
+        public var deferred: [(call: CallRecord, reference: String)] {
+            var seen: Set<CallIdentity> = []
+            var result: [(call: CallRecord, reference: String)] = []
+            for entry in entries.reversed() {
+                guard let call = entry.call, !seen.contains(call.identity) else { continue }
+                seen.insert(call.identity)
+                if case .deferred(let reference, _) = state(of: call.identity) {
+                    result.insert((call, reference), at: 0)
+                }
             }
             return result
         }

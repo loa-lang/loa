@@ -16,6 +16,9 @@ public extension Loa {
             /// A guarded call started and nothing could tell whether it took effect:
             /// decide with `Ledger.settle(_:done:value:)`.
             case unknown_outcome(String)
+            /// The program reads the value of a call the host deferred under this reference
+            /// (an intent); run again once it is reviewed.
+            case deferred(String)
         }
 
         public let reason: Reason
@@ -39,6 +42,7 @@ public extension Loa {
             case .pause(let question): "Paused: \(question.prompt)"
             case .approval(let message): "\(call.function) waits for approval: \(message)"
             case .unknown_outcome(let reason): "\(call.function): outcome unknown (\(reason)); it must be settled before the page continues"
+            case .deferred(let reference): "\(call.function) waits for review as \(reference); the page needs its value"
             }
         }
 
@@ -219,6 +223,15 @@ final class Interpreter {
         let error: any Error
     }
 
+    /// What reading a failed value does: stops the page, or, for a deferred call, suspends
+    /// the run until the host has reviewed it.
+    func stop(_ failure: Loa.Failure, at range: Loa.SourceRange) -> any Error {
+        if let deferral = failure.deferral {
+            return Loa.Suspension(reason: .deferred(deferral.reference), call: deferral.call, page: currentPage, range: range)
+        }
+        return Stop(message: failure.description, range: range)
+    }
+
     let catalog: Loa.Catalog
     let executor: any Loa.Executor
     let globals: [String: Value]
@@ -374,9 +387,10 @@ final class Interpreter {
             return .normal
 
         case .expression(let expression):
-            // A failure nobody looks at stops the page; bind it to handle it.
-            if case .failure(let failure) = try await evaluate(expression) {
-                throw Stop(message: failure.description, range: expression.range)
+            // A failure nobody looks at stops the page; bind it to handle it. A deferred call
+            // nobody reads lets the page go on without it.
+            if case .failure(let failure) = try await evaluate(expression), failure.deferral == nil {
+                throw stop(failure, at: expression.range)
             }
             return .normal
 
@@ -388,7 +402,7 @@ final class Interpreter {
             case .dictionary(let entries):
                 elements = entries.map { .record(.init(nil, [.init("key", $0.key), .init("value", $0.value)])) }
             case .failure(let failure):
-                throw Stop(message: failure.description, range: sequence.range)
+                throw stop(failure, at: sequence.range)
             case let other:
                 throw Stop(message: "'for' needs a list, got \(other)", range: sequence.range)
             }
@@ -552,7 +566,7 @@ final class Interpreter {
 
     func combine(_ current: Value, _ op: Loa.AssignmentOperator, _ value: Value, at range: Loa.SourceRange) throws -> Value {
         if case .failure(let failure) = value, op != .assign {
-            throw Stop(message: failure.description, range: range)
+            throw stop(failure, at: range)
         }
         switch op {
         case .assign:
@@ -647,7 +661,7 @@ final class Interpreter {
                 case .interpolation(let part):
                     let value = try await evaluate(part, root: root)
                     if case .failure(let failure) = value {
-                        throw Stop(message: failure.description, range: part.range)
+                        throw stop(failure, at: part.range)
                     }
                     text += value.text
                 }
@@ -669,7 +683,7 @@ final class Interpreter {
         case .implicit_member(let name):
             // A field of the element inside a key path (`.where(.unread)`); otherwise a case.
             if let root {
-                if case .record(let record) = root, record[name] == nil, name != "failed", name != "error" {
+                if case .record(let record) = root, record[name] == nil, !["failed", "deferred", "error"].contains(name) {
                     return .case(.init(name))
                 }
                 return try member(of: root, name, at: range)
@@ -697,7 +711,7 @@ final class Interpreter {
             case (.null, _):
                 return .null
             case (.failure(let failure), _):
-                throw Stop(message: failure.description, range: base.range)
+                throw stop(failure, at: base.range)
             default:
                 throw Stop(message: "\(container) cannot be subscripted with \(index)", range: range)
             }
@@ -727,7 +741,7 @@ final class Interpreter {
             let value = try await evaluate(operand, root: root)
             switch (op, value) {
             case (.try, .failure(let failure)):
-                throw Stop(message: failure.description, range: range)
+                throw stop(failure, at: range)
             case (.try, _):
                 return value
             case (.not, .bool(let flag)):
@@ -739,7 +753,7 @@ final class Interpreter {
             case (.negate, .double(let number)):
                 return .double(-number)
             case (_, .failure(let failure)):
-                throw Stop(message: failure.description, range: operand.range)
+                throw stop(failure, at: operand.range)
             default:
                 throw Stop(message: "'\(op.rawValue)' does not apply to \(value)", range: range)
             }
@@ -780,7 +794,7 @@ final class Interpreter {
             let right = try await evaluate(rhs, root: root)
             for (side, value) in [(lhs, left), (rhs, right)] {
                 if case .failure(let failure) = value {
-                    throw Stop(message: failure.description, range: side.range)
+                    throw stop(failure, at: side.range)
                 }
             }
             switch op {
@@ -881,19 +895,21 @@ final class Interpreter {
     func member(of value: Value, _ name: String, at range: Loa.SourceRange) throws -> Value {
         if case .failure(let failure) = value {
             switch name {
-            case "failed": return .bool(true)
+            case "failed": return .bool(failure.deferral == nil)
+            case "deferred": return .bool(failure.deferral != nil)
+            case "error" where failure.deferral != nil: return .null
             case "error":
                 var fields: [Loa.FieldValue] = [.init("message", .string(failure.message))]
                 if let function = failure.function { fields.append(.init("function", .string(function))) }
                 return .record(.init("Error", fields))
             default:
-                throw Stop(message: failure.description, range: range)
+                throw stop(failure, at: range)
             }
         }
         switch (value, name) {
         case (.record(let record), _) where record[name] != nil:
             return record[name]!
-        case (_, "failed"):
+        case (_, "failed"), (_, "deferred"):
             return .bool(false)
         case (_, "error"):
             return .null
@@ -979,6 +995,7 @@ final class Interpreter {
             let value = try await evaluate(argument.value, root: root)
             // A failed result cannot be passed on; the page stops with its reason.
             if case .failure(let failure) = value {
+                if failure.deferral != nil { throw stop(failure, at: argument.value.range) }
                 let label = argument.label.map { "'\($0)' of " } ?? ""
                 throw Stop(message: "Argument \(label)\(qualified): \(failure.description)", range: argument.value.range)
             }
@@ -1017,6 +1034,10 @@ final class Interpreter {
                 ledger.append(.reused(record(generation: 1), value, from: answer.sequence), run: runNumber, page: currentPage, range: range)
                 return value
             }
+            // Even a safe call is not proposed twice while its review is open.
+            if case .deferred(let reference, let entry) = ledger.state(of: callIdentity) {
+                return await resolve(call, entry.call ?? record(generation: 1), reference: reference)
+            }
             return try await perform(call, record(generation: 1), function: function)
         }
 
@@ -1051,6 +1072,9 @@ final class Interpreter {
             case .none: return try await perform(call, record(generation: generation), function: function)
             }
 
+        case .deferred(let reference, let entry):
+            return await resolve(call, entry.call ?? record(generation: generation), reference: reference)
+
         case .new, .runnable:
             return try await perform(call, record(generation: generation), function: function)
         }
@@ -1066,7 +1090,7 @@ final class Interpreter {
         for argument in arguments {
             let value = try await evaluate(argument.value, root: root)
             if case .failure(let failure) = value {
-                throw Stop(message: failure.description, range: argument.value.range)
+                throw stop(failure, at: argument.value.range)
             }
             values.append(.init(argument.label, value))
         }
@@ -1165,6 +1189,26 @@ final class Interpreter {
         case .pending(let message):
             ledger.append(.pending(record, message), run: runNumber, page: currentPage, range: call.range)
             throw Loa.Suspension(reason: .approval(message), call: record, page: currentPage, range: call.range)
+        case .deferred(let reference):
+            ledger.append(.deferred(record, reference: reference), run: runNumber, page: currentPage, range: call.range)
+            return .failure(.init(deferred: record, reference: reference))
+        }
+    }
+
+    /// A call deferred in an earlier run: its value once reviewed and run, a failure when
+    /// it was rejected, or still deferred. It is never handed to the executor again while
+    /// it waits.
+    func resolve(_ call: Loa.Call, _ record: Loa.CallRecord, reference: String) async -> Value {
+        switch await executor.resolve(deferred: reference, call: call) {
+        case .done(let value):
+            ledger.append(.completed(record, value), run: runNumber, page: currentPage, range: call.range)
+            return value
+        case .not_run(let message):
+            ledger.append(.not_run(record, message), run: runNumber, page: currentPage, range: call.range)
+            return .failure(.init(message, function: record.function))
+        case .waiting:
+            ledger.append(.deferred(record, reference: reference), run: runNumber, page: currentPage, range: call.range)
+            return .failure(.init(deferred: record, reference: reference))
         }
     }
 
@@ -1189,7 +1233,7 @@ final class Interpreter {
 
     func method(_ name: String, on receiver: Value, _ arguments: [Loa.Argument], root: Value?, at range: Loa.SourceRange) async throws -> Value {
         if case .failure(let failure) = receiver {
-            throw Stop(message: failure.description, range: range)
+            throw stop(failure, at: range)
         }
         if case .null = receiver { return .null }
 

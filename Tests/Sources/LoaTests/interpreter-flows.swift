@@ -12,7 +12,10 @@ actor FakeExecutor: Loa.Executor {
     let answer: Loa.Value?
     /// Calls to this function throw, as a host holding an approval does.
     let interrupting: String?
+    /// What became of a deferred call, when a later run asks.
+    let resolution: Loa.DeferredResolution
     private(set) var calls: [Loa.Call] = []
+    private(set) var resolved: [String] = []
     private(set) var settled: [Loa.Call] = []
     private(set) var releases: [Loa.CallRecord] = []
 
@@ -23,8 +26,10 @@ actor FakeExecutor: Loa.Executor {
         release: Loa.ReleaseDecision = .denied,
         answer: Loa.Value? = nil,
         interrupting: String? = nil,
+        resolution: Loa.DeferredResolution = .waiting,
         _ handler: @escaping Handler = { _ in .value(.null) }
     ) {
+        self.resolution = resolution
         self.handler = handler
         self.settlement = settlement
         self.release = release
@@ -50,6 +55,11 @@ actor FakeExecutor: Loa.Executor {
     func release(_ call: Loa.Call, previous: Loa.CallRecord) async -> Loa.ReleaseDecision {
         releases.append(previous)
         return release
+    }
+
+    func resolve(deferred reference: String, call: Loa.Call) async -> Loa.DeferredResolution {
+        resolved.append(reference)
+        return resolution
     }
 
     var names: [String] { calls.map(\.qualifiedName) }

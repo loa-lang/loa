@@ -144,15 +144,34 @@ public extension Loa {
         public let message: String
         /// `mail.search`, or a method such as `only`.
         public let function: String?
+        /// Set when the call did not fail but was deferred for review: reading the value
+        /// suspends the run until the deferral is resolved, instead of failing the page.
+        public let deferral: Deferral?
 
         public init(_ message: String, function: String? = nil) {
             self.message = message
             self.function = function
+            self.deferral = nil
+        }
+
+        public init(deferred call: CallRecord, reference: String) {
+            self.message = "deferred as \(reference)"
+            self.function = call.function
+            self.deferral = .init(reference: reference, call: call)
         }
 
         public var description: String {
-            function.map { "\($0) failed: \(message)" } ?? message
+            if deferral != nil { return "\(function ?? "the call") is \(message)" }
+            return function.map { "\($0) failed: \(message)" } ?? message
         }
+    }
+
+    /// A call the host holds for review (an intent): it has not run, and the program goes
+    /// on without its value until something reads it.
+    struct Deferral: Sendable, Hashable {
+        /// The host's reference for it, such as an intent id.
+        public let reference: String
+        public let call: CallRecord
     }
 }
 

@@ -56,6 +56,20 @@ public extension Loa {
         /// The host holds the call for a decision it cannot make now (an approval the owner
         /// has not given yet). The run suspends; the call is tried again when it resumes.
         case pending(String)
+        /// The host stored the call for review under `reference` (an intent) and lets the
+        /// program go on without it. The call has not run; reading its value suspends the
+        /// run, and a later run asks `resolve(deferred:call:)` what became of it.
+        case deferred(reference: String)
+    }
+
+    /// What became of a deferred call.
+    enum DeferredResolution: Sendable {
+        /// Approved and run: its value. The call is done and is never repeated.
+        case done(Value)
+        /// Rejected or dropped: it did not run.
+        case not_run(String)
+        /// Still waiting for review.
+        case waiting
     }
 
     /// The answer to "did this interrupted call happen?".
@@ -91,6 +105,10 @@ public extension Loa {
         /// Asks the owner whether `call`, which already ran (`previous`), may run once more.
         /// Only the owner decides; the program cannot release itself.
         func release(_ call: Call, previous: CallRecord) async -> ReleaseDecision
+
+        /// What became of a call the host deferred under `reference`, asked when a later run
+        /// reaches it again. A read like `settle`: it needs no approval.
+        func resolve(deferred reference: String, call: Call) async -> DeferredResolution
     }
 }
 
@@ -105,5 +123,9 @@ public extension Loa.Executor {
 
     func release(_ call: Loa.Call, previous: Loa.CallRecord) async -> Loa.ReleaseDecision {
         .denied
+    }
+
+    func resolve(deferred reference: String, call: Loa.Call) async -> Loa.DeferredResolution {
+        .waiting
     }
 }

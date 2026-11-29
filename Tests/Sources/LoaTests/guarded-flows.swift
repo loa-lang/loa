@@ -184,6 +184,54 @@ extension LoaTestSuite {
             try Expect.equal(refusal, "pay.charge never repeats within a goal", "a never-repeating call cannot be released")
         }
 
+        Test("a deferred call lets the page go on; reading it waits; a later run resolves it, never resending") {
+            let deferring = FakeExecutor { _ in .deferred(reference: "intent-1") }
+            let unread = try await SendFake.run("""
+                mail.send(
+                    to: ["Client A"],
+                    body: "Tuesday works"
+                );
+                let after = "went on";
+                """, deferring)
+            try Expect.equal(unread.succeeded, true, "nobody reads it: the run completes")
+            try Expect.equal(unread.value("after"), "went on", "the page went on")
+            try Expect.equal(unread.ledger.deferred.map { $0.reference }, ["intent-1"], "listed as deferred")
+
+            let reading = SendFake.source + """
+
+                let held = sent.deferred;
+                let id = sent.id;
+                """
+            let first = try await SendFake.run(reading, deferring)
+            try Expect.equal(first.value("held"), true, "a program can see it is deferred")
+            try Expect.equal(first.failure == nil, true, "not a failure")
+            try Expect.equal(
+                first.suspension?.message,
+                "mail.send waits for review as intent-1; the page needs its value",
+                "reading the value suspends"
+            )
+
+            let waiting = FakeExecutor(resolution: .waiting) { _ in .value(SendFake.receipt) }
+            let second = try await SendFake.run(reading, ledger: first.ledger, waiting)
+            let waitingCalls = await waiting.calls
+            let asked = await waiting.resolved
+            try Expect.equal(waitingCalls.count, 0, "not proposed again while it waits")
+            try Expect.equal(asked, ["intent-1"], "the host is asked what became of it")
+            try Expect.equal(second.suspension != nil, true, "still waiting")
+
+            let reviewed = FakeExecutor(resolution: .done(SendFake.receipt)) { _ in .value(SendFake.receipt) }
+            let third = try await SendFake.run(reading, ledger: second.ledger, reviewed)
+            let reviewedCalls = await reviewed.calls
+            try Expect.equal(reviewedCalls.count, 0, "the intent ran it; Loa does not send")
+            try Expect.equal(third.succeeded, true, "completed")
+            try Expect.equal(third.value("id"), "m1", "the reviewed call's value")
+            try Expect.equal(third.ledger.deferred.isEmpty, true, "nothing deferred any more")
+
+            let rejected = FakeExecutor(resolution: .not_run("rejected by the owner")) { _ in .value(SendFake.receipt) }
+            let refused = try await SendFake.run(reading, ledger: second.ledger, rejected)
+            try Expect.equal(refused.failure?.message, "mail.send failed: rejected by the owner", "a rejection is a failure")
+        }
+
         Test("the checker: again on safe and never calls, never without a settle check, guarded calls in loops") {
             try Expect.equal(try checkErrors("again pay.charge(amount: 10);"), [
                 "1: pay.charge never repeats within a goal; 'again' is not allowed",
