@@ -190,8 +190,11 @@ extension LoaTestSuite {
             try Expect.equal(compact.contains("mail (also: email): accounts, request_access, mailboxes"), true, "one line per domain")
             try Expect.equal(compact.contains("mail.accounts("), false, "no signatures")
 
+            try Expect.equal(compact.contains("type Account"), false, "no types for domains listed by name")
+
             let byAlias = TestCatalog.catalog.reference(expanding: ["email"])
             try Expect.equal(byAlias.contains("  mail.accounts() -> [Account] · read"), true, "an alias expands its domain")
+            try Expect.equal(byAlias.contains("type Account = "), true, "the types its signatures use")
         }
     }
 }

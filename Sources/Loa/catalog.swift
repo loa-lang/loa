@@ -39,6 +39,7 @@ public extension Loa {
         public func reference(expanding expanded: Set<String>? = nil) -> String {
             var lines: [String] = []
             var compact: [String] = []
+            var used: [ValueType] = []
             for domain in domains {
                 let aliases = domain.aliases.isEmpty ? "" : " (also: \(domain.aliases.joined(separator: ", ")))"
                 if let expanded, !expanded.contains(domain.name), domain.aliases.allSatisfy({ !expanded.contains($0) }) {
@@ -47,6 +48,8 @@ public extension Loa {
                 }
                 lines.append(domain.name + aliases)
                 for function in domain.functions {
+                    used.append(function.result)
+                    used.append(contentsOf: function.parameters.map(\.type))
                     var tags = [function.effect.rawValue]
                     let usual: Repeats = function.effect <= .read ? .safe : .guarded
                     if function.repeats != usual {
@@ -61,12 +64,38 @@ public extension Loa {
                 lines.append(contentsOf: compact)
                 lines.append("")
             }
-            for name in types.keys.sorted() {
+            // Without `expanding`, every type; with it, the types its signatures reach.
+            let shown = expanded == nil ? Set(types.keys) : reachable(from: used)
+            for name in types.keys.sorted() where shown.contains(name) {
                 guard let type = types[name] else { continue }
                 lines.append("type \(name) = \(Self.expanded(type))")
             }
             while lines.last == "" { lines.removeLast() }
             return lines.joined(separator: "\n")
+        }
+
+        /// The named types `roots` refer to, directly or through other named types.
+        func reachable(from roots: [ValueType]) -> Set<String> {
+            var found: Set<String> = []
+            var pending = roots
+            while let type = pending.popLast() {
+                switch type {
+                case .named(let name):
+                    if found.insert(name).inserted, let named = types[name] {
+                        pending.append(named)
+                    }
+                case .optional(let wrapped), .array(let wrapped):
+                    pending.append(wrapped)
+                case .dictionary(let key, let value):
+                    pending.append(key)
+                    pending.append(value)
+                case .record(let record):
+                    pending.append(contentsOf: record.fields.map(\.type))
+                default:
+                    break
+                }
+            }
+            return found
         }
 
         /// A type written out one level deep: records with their fields, unions with their cases.
