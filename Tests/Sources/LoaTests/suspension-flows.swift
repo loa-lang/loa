@@ -184,5 +184,14 @@ extension LoaTestSuite {
             try Expect.equal(reference.contains("· external, never repeats"), true, "repeats shown when not the default")
             try Expect.equal(reference.contains("type Account = .{ .name: string, .can_read: bool }"), true, "types")
         }
+
+        Test("a reference expanding no domains lists each one by function names") {
+            let compact = TestCatalog.catalog.reference(expanding: [])
+            try Expect.equal(compact.contains("mail (also: email): accounts, request_access, mailboxes"), true, "one line per domain")
+            try Expect.equal(compact.contains("mail.accounts("), false, "no signatures")
+
+            let byAlias = TestCatalog.catalog.reference(expanding: ["email"])
+            try Expect.equal(byAlias.contains("  mail.accounts() -> [Account] · read"), true, "an alias expands its domain")
+        }
     }
 }

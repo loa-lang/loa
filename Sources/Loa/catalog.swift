@@ -29,10 +29,22 @@ public extension Loa {
         ///
         /// type Account = .{ .name: string, .can_read: bool }
         /// ```
-        public func reference() -> String {
+        ///
+        /// With `expanding`, only those domains (by name or alias) get signatures; every
+        /// other domain is one line of function names, to keep a large catalog small:
+        ///
+        /// ```
+        /// git: commit_prepared, diff, log, repository_state
+        /// ```
+        public func reference(expanding expanded: Set<String>? = nil) -> String {
             var lines: [String] = []
+            var compact: [String] = []
             for domain in domains {
                 let aliases = domain.aliases.isEmpty ? "" : " (also: \(domain.aliases.joined(separator: ", ")))"
+                if let expanded, !expanded.contains(domain.name), domain.aliases.allSatisfy({ !expanded.contains($0) }) {
+                    compact.append("\(domain.name)\(aliases): \(domain.functions.map(\.name).joined(separator: ", "))")
+                    continue
+                }
                 lines.append(domain.name + aliases)
                 for function in domain.functions {
                     var tags = [function.effect.rawValue]
@@ -43,6 +55,10 @@ public extension Loa {
                     let summary = function.summary.isEmpty ? "" : " — \(function.summary)"
                     lines.append("  \(function.signature(domain: domain.name)) · \(tags.joined(separator: ", "))\(summary)")
                 }
+                lines.append("")
+            }
+            if !compact.isEmpty {
+                lines.append(contentsOf: compact)
                 lines.append("")
             }
             for name in types.keys.sorted() {

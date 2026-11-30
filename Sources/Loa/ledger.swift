@@ -305,6 +305,20 @@ public extension Loa {
             entries(run: run).compactMap { if case .intended(let call) = $0.kind { call } else { nil } }
         }
 
+        /// A page's bindings as its runs left them: each name's last value, in the order the
+        /// names were first bound. Nil when the page never bound anything.
+        public func lastValues(page: String) -> RecordValue? {
+            var order: [String] = []
+            var values: [String: Value] = [:]
+            for entry in entries where entry.page == page {
+                guard case .bound(let name, let value) = entry.kind else { continue }
+                if values[name] == nil { order.append(name) }
+                values[name] = value
+            }
+            guard !order.isEmpty else { return nil }
+            return RecordValue(nil, order.compactMap { name in values[name].map { .init(name, $0) } })
+        }
+
         /// The last value bound to `name` (on `page`, nil for top level).
         public func lastValue(of name: String, page: String? = nil) -> Value? {
             entries.last { entry in
@@ -374,9 +388,14 @@ public extension Loa {
         }
 
         public var reuse: Reuse
+        /// The pages to execute; nil runs every page. Any other page is not run again: its
+        /// bindings are its last values in the ledger, so a later page reads them as it
+        /// would after a run, and an earlier page that stops cannot block it.
+        public var pages: Set<String>?
 
-        public init(reuse: Reuse = .reads) {
+        public init(reuse: Reuse = .reads, pages: Set<String>? = nil) {
             self.reuse = reuse
+            self.pages = pages
         }
     }
 

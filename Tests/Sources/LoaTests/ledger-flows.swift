@@ -78,6 +78,63 @@ extension LoaTestSuite {
             try Expect.equal(syntax, "bad.loa:2", "a syntax failure names its file")
         }
 
+        Test("running one page: earlier pages are not run again, their bindings come from the ledger") {
+            let survey = Loa.Sources.File(name: "survey.loa", text: """
+                page survey {
+                    let n = 2;
+
+                    let found = mail.search(
+                        text: "a"
+                    );
+
+                    let shown = "\\(found)";
+                }
+                """)
+            let use = Loa.Sources.File(name: "use.loa", text: """
+                page use {
+                    let m = survey.n + 1;
+                }
+                """)
+            let first = try await Loa.run(
+                Loa.Sources([survey]),
+                catalog: TestCatalog.catalog,
+                executor: FakeExecutor { _ in .failure("offline") }
+            )
+            try Expect.equal(first.failure?.page, "survey", "the survey stops after binding n")
+
+            let executor = FakeExecutor { _ in .failure("offline") }
+            let second = try await Loa.run(
+                Loa.Sources([survey, use]),
+                catalog: TestCatalog.catalog,
+                executor: executor,
+                ledger: first.ledger,
+                options: .init(pages: ["use"])
+            )
+            try Expect.equal(second.succeeded, true, "the stopped survey does not block it")
+            try Expect.equal(second.value("m", page: "use"), 3, "survey.n from the ledger")
+            try Expect.equal(second.completed, ["use"], "only the target ran")
+            let calls = await executor.calls
+            try Expect.equal(calls.count, 0, "nothing sent again")
+
+            let late = Loa.Sources.File(name: "late.loa", text: """
+                page late {
+                    let s = survey.shown;
+                }
+                """)
+            let third = try await Loa.run(
+                Loa.Sources([survey, late]),
+                catalog: TestCatalog.catalog,
+                executor: executor,
+                ledger: first.ledger,
+                options: .init(pages: ["late"])
+            )
+            try Expect.equal(
+                third.failure?.message,
+                "Page 'survey' has not bound 'shown': its last run stopped before it",
+                "a binding the page never reached"
+            )
+        }
+
         Test("calls get identities from their binding, loop element and arguments") {
             let result = try await Loa.run(Fixtures.mail, catalog: TestCatalog.catalog, executor: FakeExecutor(MailFake.answer))
             let places = result.ledger.executed(run: 1).map(\.identity.place)

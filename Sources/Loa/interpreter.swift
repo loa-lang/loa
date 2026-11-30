@@ -308,6 +308,11 @@ final class Interpreter {
 
         items: for item in program.items {
             switch item {
+            case .page(let page) where options.pages.map({ !$0.contains(page.name) }) ?? false:
+                // Not run again: later pages read what its runs bound.
+                if let restored = ledger.lastValues(page: page.name) {
+                    pageValues[page.name] = restored
+                }
             case .page(let page):
                 currentPage = page.name
                 sites = [:]
@@ -667,7 +672,7 @@ final class Interpreter {
             if let found = lookup(name) { return found.variable.value }
             if pageNames.contains(name) {
                 guard let page = pageValues[name] else {
-                    throw Stop(message: "Page '\(name)' has not run yet", range: range)
+                    throw Stop(message: "Page '\(name)' has not bound anything yet: run it first", range: range)
                 }
                 return .record(Loa.RecordValue(name, page.fields))
             }
@@ -954,6 +959,9 @@ final class Interpreter {
         case (.string(let text), "count"):
             return .int(text.count)
         case (.record(let record), _):
+            if let page = record.name, pageNames.contains(page) {
+                throw Stop(message: "Page '\(page)' has not bound '\(name)': its last run stopped before it", range: range)
+            }
             throw Stop(message: "\(record.name ?? "The record") has no field '\(name)'", range: range)
         default:
             throw Stop(message: "\(value) has no member '\(name)'", range: range)
