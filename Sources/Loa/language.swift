@@ -23,225 +23,291 @@ public extension Loa {
     /// Operator precedence, loosest first: `|>`, `??`, `||`, `&&`, comparison, range
     /// (`...`, `..<`), `+ -`, `* / %`, prefix `! - try again`, then postfix `.name`, `(…)`, `[…]`.
     static func language() throws -> Grammar.Language {
-        let values = Frame.valueGrammar()
-        func t(_ name: String) -> Grammar.Expression { .symbol(.terminal(name)) }
-        func p(_ name: String) -> Grammar.Expression { .symbol(.production(name)) }
-        func keyword(_ name: String) -> Grammar.Expression { t("\(name)_keyword") }
-        func list(_ item: String, _ rest: String) -> Grammar.Expression {
-            .sequence([p(item), .optional(.sequence([.literal(","), .optional(p(rest))]))])
-        }
-        func binary(_ name: String, _ operand: String, _ operators: [String]) -> Grammar.Production {
-            Grammar.Infix(name, of: p(operand), operators: operators).rule.production
-        }
-        let identifier = t("identifier")
-        let name = p("name")
-
-        let productions: [Grammar.Production] = [
-            // Top level: imports, type declarations, pages, and bare statements (one-liners).
-            .init(name: "document", expression: .repeat0(.choice([
-                p("import"), p("type_declaration"), p("page"), p("statement")
-            ]))),
-            .init(name: "import", expression: .sequence([
-                keyword("import"), .field("module", identifier), .literal(";")
-            ])),
-            .init(name: "type_declaration", expression: .sequence([
-                keyword("type"), .field("name", identifier), .literal("="),
-                .field("type", p("type")), .literal(";")
-            ])),
-            .init(name: "page", expression: .sequence([
-                keyword("page"), .field("name", identifier), .field("body", p("block"))
-            ])),
-            .init(name: "block", expression: .sequence([
-                .literal("{"), .repeat0(p("statement")), .literal("}")
-            ])),
-
-            // Statements.
-            .init(name: "statement", expression: .choice([
-                p("binding"), p("step"), p("for"), p("if"), p("return"), p("break"),
-                p("continue"), p("assignment"), p("expression_statement")
-            ])),
-            .init(name: "binding", expression: .sequence([
-                .field("mutability", .choice([keyword("let"), keyword("var")])),
-                .field("name", identifier),
-                .optional(.sequence([.literal(":"), .field("type", p("type"))])),
-                .literal("="),
-                .field("value", p("expression")),
-                .literal(";")
-            ])),
-            .init(name: "step", expression: .sequence([
-                keyword("step"), .field("name", identifier), .field("body", p("block"))
-            ])),
-            .init(name: "for", expression: .sequence([
-                keyword("for"), .field("element", identifier), keyword("in"),
-                .field("sequence", p("expression")), .field("body", p("block"))
-            ])),
-            .init(name: "if", expression: .sequence([
-                keyword("if"), .field("condition", p("expression")), .field("then", p("block")),
-                .optional(.sequence([
-                    keyword("else"), .field("else", .choice([p("if"), p("block")]))
-                ]))
-            ])),
-            .init(name: "return", expression: .sequence([
-                keyword("return"), .optional(.field("value", p("expression"))), .literal(";")
-            ])),
-            .init(name: "break", expression: .sequence([keyword("break"), .literal(";")])),
-            .init(name: "continue", expression: .sequence([keyword("continue"), .literal(";")])),
-            .init(name: "assignment", expression: .sequence([
-                .field("target", p("postfix")),
-                .field("operator", .choice([.literal("="), .literal("+="), .literal("-=")])),
-                .field("value", p("expression")),
-                .literal(";")
-            ])),
-            .init(name: "expression_statement", expression: .sequence([
-                .field("value", p("expression")), .literal(";")
-            ])),
-
-            // Types: `Message`, `Message?`, `[String]`, `[String: Int]`, `.{ .name: Type = default }`,
-            // and case unions `.low | .high`, `.text(string)`, `.replace(old: string, new: string)`.
-            .init(name: "type", expression: .sequence([
-                .choice([p("collection_type"), p("object_type"), p("case_union"), p("named_type")]),
-                .optional(.field("optional", .literal("?")))
-            ])),
-            .init(name: "case_union", expression: .sequence([
-                p("case_type"),
-                .repeat0(.sequence([.literal("|"), p("case_type")]))
-            ])),
-            .init(name: "case_type", expression: .sequence([
-                .literal("."), .field("name", name),
-                .optional(.sequence([.literal("("), .optional(p("case_parameters")), .literal(")")]))
-            ])),
-            .init(name: "case_parameters", expression: list("case_parameter", "case_parameters")),
-            .init(name: "case_parameter", expression: .sequence([
-                .optional(.sequence([.field("label", name), .literal(":")])),
-                .field("type", p("type"))
-            ])),
-            .init(name: "collection_type", expression: .sequence([
-                .literal("["), .field("element", p("type")),
-                .optional(.sequence([.literal(":"), .field("value", p("type"))])),
-                .literal("]")
-            ])),
-            .init(name: "object_type", expression: .sequence([
-                .literal("."), .literal("{"), .optional(p("type_fields")), .literal("}")
-            ])),
-            .init(name: "type_fields", expression: list("type_field", "type_fields")),
-            .init(name: "type_field", expression: .sequence([
-                .literal("."), .field("name", name), .literal(":"), .field("type", p("type")),
-                .optional(.sequence([.literal("="), .field("default", p("expression"))]))
-            ])),
-            .init(name: "named_type", expression: .sequence([
-                identifier, .repeat0(.sequence([.literal("."), identifier]))
-            ])),
-
-            // Expressions, loosest binding first.
-            .init(name: "expression", expression: p("pipe")),
-            binary("pipe", "coalesce", ["|>"]),
-            binary("coalesce", "or", ["??"]),
-            binary("or", "and", ["||"]),
-            binary("and", "comparison", ["&&"]),
-            .init(name: "comparison", expression: .sequence([
-                p("range"),
-                .optional(.sequence([
-                    .field("operator", .choice(["==", "!=", "<=", ">=", "<", ">"].map { .literal($0) })),
-                    p("range")
-                ]))
-            ])),
-            .init(name: "range", expression: .sequence([
-                p("additive"),
-                .optional(.sequence([
-                    .field("operator", .choice([.literal("..."), .literal("..<")])),
-                    p("additive")
-                ]))
-            ])),
-            binary("additive", "multiplicative", ["+", "-"]),
-            binary("multiplicative", "prefix", ["*", "/", "%"]),
-            .init(name: "prefix", expression: .choice([
-                .sequence([.field("operator", .choice([.literal("!"), .literal("-"), keyword("try"), keyword("again")])), p("prefix")]),
-                p("postfix")
-            ])),
-            .init(name: "postfix", expression: .sequence([
-                p("primary"),
-                .repeat0(.choice([p("member_suffix"), p("call_suffix"), p("subscript_suffix")]))
-            ])),
-            .init(name: "member_suffix", expression: .sequence([.literal("."), .field("name", name)])),
-            .init(name: "call_suffix", expression: .sequence([
-                .literal("("), .optional(p("arguments")), .literal(")")
-            ])),
-            .init(name: "subscript_suffix", expression: .sequence([
-                .literal("["), .optional(p("arguments")), .literal("]")
-            ])),
-            .init(name: "arguments", expression: list("argument", "arguments")),
-            .init(name: "argument", expression: .sequence([
-                .optional(.sequence([.field("label", name), .literal(":")])),
-                .field("value", p("expression"))
-            ])),
-
-            .init(name: "primary", expression: .choice([
-                p("object"), p("implicit_member"), p("empty_dictionary"), p("array"),
-                p("parenthesized"),
-                t("block_quoted"), t("quoted"), t("number"), t("boolean"), t("null"),
-                identifier
-            ])),
-            // `.{ .name = expression, }`: Frame's object literal, holding expressions.
-            .init(name: "object", expression: .sequence([
-                .literal("."), .literal("{"), .optional(p("object_fields")), .literal("}")
-            ])),
-            .init(name: "object_fields", expression: list("object_field", "object_fields")),
-            .init(name: "object_field", expression: .sequence([
-                .literal("."), .field("name", name), .literal("="), .field("value", p("expression"))
-            ])),
-            // `.review`, `.minutes(30)` (with a call suffix), `.subject.contains("x")`.
-            .init(name: "implicit_member", expression: .sequence([
-                .literal("."), .field("name", name)
-            ])),
-            .init(name: "empty_dictionary", expression: .sequence([
-                .literal("["), .literal(":"), .literal("]")
-            ])),
-            .init(name: "array", expression: .sequence([
-                .literal("["), .optional(p("array_items")), .literal("]")
-            ])),
-            .init(name: "array_items", expression: .sequence([
-                .field("element", p("expression")),
-                .optional(.sequence([.literal(","), .optional(p("array_items"))]))
-            ])),
-            .init(name: "parenthesized", expression: .sequence([
-                .literal("("), p("expression"), .literal(")")
-            ])),
-
-            // A member or label: any identifier, keywords included.
-            .init(name: "name", expression: .choice([identifier] + keywords.map(keyword)))
-        ]
-
-        let terminals = values.terminals.filter { !["identifier", "number"].contains($0.name) } + [
-            .identifier(),
-            // Without Frame's sign: `n-1` is a subtraction, and `-1` the prefix operator.
-            .number()
-        ] + keywords.map { .keyword($0) }
-
+        let values = Frame.ValueSyntax.self
+        let own = [Syntax.identifier.name, Syntax.number.name]
         return try Grammar.Language(
             name: "loa",
-            start: "document",
-            productions: productions,
-            terminals: terminals,
+            start: Syntax.document,
+            terminals: values.terminals.filter { !own.contains($0.name) }
+                + [Syntax.identifier, Syntax.number]
+                + keywords.map { .keyword($0) },
             extras: values.extras,
-            word: "identifier",
+            word: Syntax.identifier,
             highlights: [
-                .field(production: "page", name: "name", role: "namespace"),
-                .field(production: "step", name: "name", role: "label"),
-                .field(production: "binding", name: "name", role: "variable"),
-                .field(production: "for", name: "element", role: "variable"),
-                .field(production: "import", name: "module", role: "namespace"),
-                .field(production: "type_declaration", name: "name", role: "type"),
-                .symbol(.terminal("identifier"), within: "named_type", role: "type"),
-                .field(production: "member_suffix", name: "name", role: "property"),
-                .field(production: "implicit_member", name: "name", role: "constant"),
-                .field(production: "object_field", name: "name", role: "property"),
-                .field(production: "type_field", name: "name", role: "property"),
-                .field(production: "case_type", name: "name", role: "constant"),
-                .field(production: "case_parameter", name: "label", role: "property"),
-                .field(production: "argument", name: "label", role: "property")
+                .symbol(.terminal(Syntax.identifier.name), within: Syntax.namedType.name, role: "type")
             ] + Grammar.Highlight.operators("|", "=", "+=", "-=", "|>", "??", "==", "!=", "...", ".")
                 + Grammar.Highlight.delimiters(":", ";", ",")
                 + Grammar.Highlight.enclosures(.braces, .brackets, .parentheses)
         )
+    }
+}
+
+private extension Loa {
+    /// The rules. Those that refer to each other have their type written out.
+    enum Syntax {
+        typealias Rule = Grammar.Rule
+        typealias List = Grammar.List
+        typealias Infix = Grammar.Infix
+        typealias Either = Grammar.Either
+        typealias Group = Grammar.Group
+
+        static let identifier = Grammar.Terminal.identifier()
+        /// Without Frame's sign: `n-1` is a subtraction, and `-1` the prefix operator.
+        static let number = Grammar.Terminal.number()
+
+        static func keyword(_ word: String) -> Grammar.Terminal { .keyword(word) }
+
+        /// A member or label: any identifier, keywords included.
+        static let name = Rule("name") {
+            Either {
+                identifier
+                for word in keywords { keyword(word) }
+            }
+        }
+
+        // MARK: Top level
+
+        /// Imports, type declarations, pages, and bare statements (one-liners).
+        static let document = Rule("document") {
+            Either { importing; typeDeclaration; page; statement }.many()
+        }
+
+        static let importing = Rule("import") {
+            keyword("import")
+            identifier.field("module", role: "namespace")
+        }.terminated(by: ";")
+
+        static let typeDeclaration = Rule("type_declaration") {
+            keyword("type")
+            identifier.field("name", role: "type")
+            "="
+            type.field("type")
+        }.terminated(by: ";")
+
+        static let page = Rule("page") {
+            keyword("page")
+            identifier.field("name", role: "namespace")
+            block.field("body")
+        }
+
+        static let block: Rule = .init("block") {
+            Grammar.braces { statement.many() }
+        }
+
+        // MARK: Statements
+
+        static let statement: Rule = .init("statement") {
+            Either {
+                binding; step; forLoop; ifElse; returning; breaking
+                continuing; assignment; expressionStatement
+            }
+        }
+
+        static let binding: Rule = .init("binding") {
+            Either { keyword("let"); keyword("var") }.field("mutability")
+            identifier.field("name", role: "variable")
+            Group { ":"; type.field("type") }.optional()
+            "="
+            expression.field("value")
+            ";"
+        }
+
+        static let step: Rule = .init("step") {
+            keyword("step")
+            identifier.field("name", role: "label")
+            block.field("body")
+        }
+
+        static let forLoop: Rule = .init("for") {
+            keyword("for")
+            identifier.field("element", role: "variable")
+            keyword("in")
+            expression.field("sequence")
+            block.field("body")
+        }
+
+        static let ifElse: Rule = .init("if") {
+            keyword("if")
+            expression.field("condition")
+            block.field("then")
+            Group { keyword("else"); Either { ifElse; block }.field("else") }.optional()
+        }
+
+        static let returning: Rule = .init("return") {
+            keyword("return")
+            expression.field("value").optional()
+            ";"
+        }
+
+        static let breaking = Rule("break") { keyword("break") }.terminated(by: ";")
+        static let continuing = Rule("continue") { keyword("continue") }.terminated(by: ";")
+
+        static let assignment: Rule = .init("assignment") {
+            postfix.field("target")
+            Either { "="; "+="; "-=" }.field("operator")
+            expression.field("value")
+            ";"
+        }
+
+        static let expressionStatement: Rule = .init("expression_statement") {
+            expression.field("value")
+            ";"
+        }
+
+        // MARK: Types
+
+        /// `Message`, `Message?`, `[String]`, `[String: Int]`, `.{ .name: Type = default }`,
+        /// and case unions `.low | .high`, `.text(string)`, `.replace(old: string, new: string)`.
+        static let type: Rule = .init("type") {
+            Either { collectionType; objectType; caseUnion; namedType }
+            Grammar.literal("?").field("optional").optional()
+        }
+
+        static let caseUnion: Rule = .init("case_union") { caseType.separated(by: "|") }
+
+        static let caseType: Rule = .init("case_type") {
+            "."
+            name.field("name", role: "constant")
+            Grammar.parentheses { caseParameters.optional() }.optional()
+        }
+
+        static let caseParameters: List = .init("case_parameters", of: caseParameter)
+
+        static let caseParameter: Rule = .init("case_parameter") {
+            Group { name.field("label", role: "property"); ":" }.optional()
+            type.field("type")
+        }
+
+        static let collectionType: Rule = .init("collection_type") {
+            Grammar.brackets {
+                type.field("element")
+                Group { ":"; type.field("value") }.optional()
+            }
+        }
+
+        static let objectType: Rule = .init("object_type") {
+            "."
+            Grammar.braces { typeFields.optional() }
+        }
+
+        static let typeFields: List = .init("type_fields", of: typeField)
+
+        static let typeField: Rule = .init("type_field") {
+            "."
+            name.field("name", role: "property")
+            ":"
+            type.field("type")
+            Group { "="; expression.field("default") }.optional()
+        }
+
+        static let namedType = Rule("named_type") { identifier.separated(by: ".") }
+
+        // MARK: Expressions, loosest binding first
+
+        static let expression: Rule = .init("expression") { pipe }
+
+        static let pipe: Infix = .init("pipe", of: coalesce, operators: ["|>"])
+        static let coalesce: Infix = .init("coalesce", of: or, operators: ["??"])
+        static let or: Infix = .init("or", of: and, operators: ["||"])
+        static let and: Infix = .init("and", of: comparison, operators: ["&&"])
+
+        /// Once: `a < b < c` is refused.
+        static let comparison: Rule = .init("comparison") {
+            range
+            Group { Either { "=="; "!="; "<="; ">="; "<"; ">" }.field("operator"); range }.optional()
+        }
+
+        static let range: Rule = .init("range") {
+            additive
+            Group { Either { "..."; "..<" }.field("operator"); additive }.optional()
+        }
+
+        static let additive: Infix = .init("additive", of: multiplicative, operators: ["+", "-"])
+        static let multiplicative: Infix = .init("multiplicative", of: prefix, operators: ["*", "/", "%"])
+
+        static let prefix: Rule = .init("prefix") {
+            Either {
+                Group {
+                    Either { "!"; "-"; keyword("try"); keyword("again") }.field("operator")
+                    prefix
+                }
+                postfix
+            }
+        }
+
+        static let postfix: Rule = .init("postfix") {
+            primary
+            Either { memberSuffix; callSuffix; subscriptSuffix }.many()
+        }
+
+        static let memberSuffix = Rule("member_suffix") {
+            "."
+            name.field("name", role: "property")
+        }
+
+        static let callSuffix: Rule = .init("call_suffix") {
+            Grammar.parentheses { arguments.optional() }
+        }
+
+        static let subscriptSuffix: Rule = .init("subscript_suffix") {
+            Grammar.brackets { arguments.optional() }
+        }
+
+        static let arguments: List = .init("arguments", of: argument)
+
+        static let argument: Rule = .init("argument") {
+            Group { name.field("label", role: "property"); ":" }.optional()
+            expression.field("value")
+        }
+
+        // MARK: Values
+
+        static let primary: Rule = .init("primary") {
+            Either {
+                object; implicitMember; emptyDictionary; array
+                parenthesized
+                Grammar.Terminal.blockQuoted
+                Grammar.Terminal.quoted
+                number
+                Grammar.Terminal.boolean
+                Grammar.Terminal.null
+                identifier
+            }
+        }
+
+        /// `.{ .name = expression, }`: Frame's object literal, holding expressions.
+        static let object: Rule = .init("object") {
+            "."
+            Grammar.braces { objectFields.optional() }
+        }
+
+        static let objectFields: List = .init("object_fields", of: objectField)
+
+        static let objectField: Rule = .init("object_field") {
+            "."
+            name.field("name", role: "property")
+            "="
+            expression.field("value")
+        }
+
+        /// `.review`, `.minutes(30)` (with a call suffix), `.subject.contains("x")`.
+        static let implicitMember = Rule("implicit_member") {
+            "."
+            name.field("name", role: "constant")
+        }
+
+        static let emptyDictionary = Rule("empty_dictionary") {
+            Grammar.brackets { ":" }
+        }
+
+        static let array: Rule = .init("array") {
+            Grammar.brackets { arrayItems.optional() }
+        }
+
+        static let arrayItems: List = .init("array_items", of: expression.field("element"))
+
+        static let parenthesized: Rule = .init("parenthesized") {
+            Grammar.parentheses { expression }
+        }
     }
 }
