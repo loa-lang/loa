@@ -179,6 +179,9 @@ struct ASTBuilder {
             if node.children.count == 2, let symbol = node.children[0].text,
                node.children[0].field == "operator" {
                 guard let op = Loa.PrefixOperator(rawValue: symbol) else { throw unexpected(node) }
+                if op == .negate, let number = numberText(node.children[1]) {
+                    return make(try numberLiteral("-" + number, at: node), node)
+                }
                 return make(.prefix(op, try expression(node.children[1])), node)
             }
             guard let inner = node.children.first else { throw unexpected(node) }
@@ -188,6 +191,23 @@ struct ASTBuilder {
         default:
             throw unexpected(node)
         }
+    }
+
+    /// The text of a node that is only a number, so that `-1` stays a literal.
+    func numberText(_ node: Node) -> String? {
+        if node.name == "number" { return node.text }
+        guard ["prefix", "postfix", "primary"].contains(node.name), node.children.count == 1 else {
+            return nil
+        }
+        return numberText(node.children[0])
+    }
+
+    func numberLiteral(_ raw: String, at node: Node) throws -> Loa.Expression.Kind {
+        if raw.contains("."), let value = Decimal(string: raw) {
+            return .number(.decimal(value))
+        }
+        guard let value = Int(raw) else { throw unexpected(node) }
+        return .number(.integer(value))
     }
 
     /// `operand (operator operand)*`, folded to the left.
@@ -272,12 +292,7 @@ struct ASTBuilder {
             let raw = child.text ?? ""
             return make(.string(try string(raw, block: child.name == "block_quoted", at: range(child))), child)
         case "number":
-            let raw = child.text ?? ""
-            if raw.contains("."), let value = Decimal(string: raw) {
-                return make(.number(.decimal(value)), child)
-            }
-            guard let value = Int(raw) else { throw unexpected(child) }
-            return make(.number(.integer(value)), child)
+            return make(try numberLiteral(child.text ?? "", at: child), child)
         case "boolean":
             return make(.boolean(child.text == "true"), child)
         case "null":

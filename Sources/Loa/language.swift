@@ -16,7 +16,8 @@ public extension Loa {
     /// whitespace, and every Frame value form is also a Loa expression (`.{ .a = 1 }`, `.case`,
     /// `.case(value)`, arrays, references). Loa's object fields, array items and call
     /// arguments hold expressions rather than values, and calls take labels, so the
-    /// expression productions are Loa's own. Identifiers do not contain `-` (subtraction).
+    /// expression productions are Loa's own. Identifiers do not contain `-` and numbers have
+    /// no sign (subtraction).
     ///
     /// Operator precedence, loosest first: `|>`, `??`, `||`, `&&`, comparison, range
     /// (`...`, `..<`), `+ -`, `* / %`, prefix `! - try again`, then postfix `.name`, `(…)`, `[…]`.
@@ -215,8 +216,10 @@ public extension Loa {
             .init(name: "name", expression: .choice([identifier] + keywords.map(keyword)))
         ]
 
-        let terminals = values.terminals.filter { $0.name != "identifier" } + [
-            .init(name: "identifier", pattern: .regex(#"[\p{L}_][\p{L}\p{N}_]*"#))
+        let terminals = values.terminals.filter { !["identifier", "number"].contains($0.name) } + [
+            .init(name: "identifier", pattern: .regex(#"[\p{L}_][\p{L}\p{N}_]*"#)),
+            // Without Frame's sign: `n-1` is a subtraction, and `-1` the prefix operator.
+            .init(name: "number", pattern: .regex(#"(0|[1-9][0-9]*)(\.[0-9]+)?"#), role: "number")
         ] + keywords.map {
             .init(name: "\($0)_keyword", pattern: .literal($0), lexicalPriority: 1, role: "keyword")
         }

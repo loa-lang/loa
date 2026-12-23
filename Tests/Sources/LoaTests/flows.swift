@@ -132,6 +132,16 @@ enum LoaTestSuite {
                 (".severity == .error", "(== .severity .error)"),
                 ("try swift.build(package: \"Loa\")", "(try swift.build(package: \"Loa\"))"),
                 ("-(a + b)", "(- (+ a b))"),
+                // Subtraction needs no spaces: the minus isn't part of the number.
+                ("n - 1", "(- n 1)"),
+                ("n -1", "(- n 1)"),
+                ("n-1", "(- n 1)"),
+                ("3-1.5", "(- 3 1.5)"),
+                ("f(x)-1", "(- f(x) 1)"),
+                ("n - -1", "(- n -1)"),
+                ("-1", "-1"),
+                ("-2.5", "-2.5"),
+                ("-9223372036854775808", "-9223372036854775808"),
             ]
             for (source, expected) in cases {
                 let value = try expressionValue(source)
