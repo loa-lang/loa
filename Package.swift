@@ -23,6 +23,7 @@ let package = Package(
                 .product(name: "Errors", package: "Errors"),
                 .product(name: "Frame", package: "Frame"),
                 .product(name: "Grammar", package: "Grammar"),
+                .product(name: "GrammarPrimitives", package: "Grammar"),
                 .product(name: "GrammarParsing", package: "Parsing"),
                 .product(name: "Parsing", package: "Parsing"),
                 .product(name: "Position", package: "Position"),

@@ -1,5 +1,6 @@
 import Frame
 import enum Grammar.Grammar
+import GrammarPrimitives
 
 public extension Loa {
     /// Keywords. Each lexes only as a whole word (`word: "identifier"`), so `index`, `format`
@@ -29,14 +30,8 @@ public extension Loa {
         func list(_ item: String, _ rest: String) -> Grammar.Expression {
             .sequence([p(item), .optional(.sequence([.literal(","), .optional(p(rest))]))])
         }
-        func binary(_ operand: String, _ operators: [String]) -> Grammar.Expression {
-            .sequence([
-                p(operand),
-                .repeat0(.sequence([
-                    .field("operator", .choice(operators.map { .literal($0) })),
-                    p(operand)
-                ]))
-            ])
+        func binary(_ name: String, _ operand: String, _ operators: [String]) -> Grammar.Production {
+            Grammar.Infix(name, of: p(operand), operators: operators).rule.production
         }
         let identifier = t("identifier")
         let name = p("name")
@@ -139,10 +134,10 @@ public extension Loa {
 
             // Expressions, loosest binding first.
             .init(name: "expression", expression: p("pipe")),
-            .init(name: "pipe", expression: binary("coalesce", ["|>"])),
-            .init(name: "coalesce", expression: binary("or", ["??"])),
-            .init(name: "or", expression: binary("and", ["||"])),
-            .init(name: "and", expression: binary("comparison", ["&&"])),
+            binary("pipe", "coalesce", ["|>"]),
+            binary("coalesce", "or", ["??"]),
+            binary("or", "and", ["||"]),
+            binary("and", "comparison", ["&&"]),
             .init(name: "comparison", expression: .sequence([
                 p("range"),
                 .optional(.sequence([
@@ -157,8 +152,8 @@ public extension Loa {
                     p("additive")
                 ]))
             ])),
-            .init(name: "additive", expression: binary("multiplicative", ["+", "-"])),
-            .init(name: "multiplicative", expression: binary("prefix", ["*", "/", "%"])),
+            binary("additive", "multiplicative", ["+", "-"]),
+            binary("multiplicative", "prefix", ["*", "/", "%"]),
             .init(name: "prefix", expression: .choice([
                 .sequence([.field("operator", .choice([.literal("!"), .literal("-"), keyword("try"), keyword("again")])), p("prefix")]),
                 p("postfix")
@@ -217,12 +212,10 @@ public extension Loa {
         ]
 
         let terminals = values.terminals.filter { !["identifier", "number"].contains($0.name) } + [
-            .init(name: "identifier", pattern: .regex(#"[\p{L}_][\p{L}\p{N}_]*"#)),
+            .identifier(),
             // Without Frame's sign: `n-1` is a subtraction, and `-1` the prefix operator.
-            .init(name: "number", pattern: .regex(#"(0|[1-9][0-9]*)(\.[0-9]+)?"#), role: "number")
-        ] + keywords.map {
-            .init(name: "\($0)_keyword", pattern: .literal($0), lexicalPriority: 1, role: "keyword")
-        }
+            .number()
+        ] + keywords.map { .keyword($0) }
 
         return try Grammar.Language(
             name: "loa",
@@ -245,27 +238,10 @@ public extension Loa {
                 .field(production: "type_field", name: "name", role: "property"),
                 .field(production: "case_type", name: "name", role: "constant"),
                 .field(production: "case_parameter", name: "label", role: "property"),
-                .literal("|", role: "operator"),
-                .field(production: "argument", name: "label", role: "property"),
-                .literal("=", role: "operator"),
-                .literal("+=", role: "operator"),
-                .literal("-=", role: "operator"),
-                .literal("|>", role: "operator"),
-                .literal("??", role: "operator"),
-                .literal("==", role: "operator"),
-                .literal("!=", role: "operator"),
-                .literal("...", role: "operator"),
-                .literal(".", role: "operator"),
-                .literal(":", role: "punctuation.delimiter"),
-                .literal(";", role: "punctuation.delimiter"),
-                .literal(",", role: "punctuation.delimiter"),
-                .literal("{", role: "punctuation.bracket"),
-                .literal("}", role: "punctuation.bracket"),
-                .literal("[", role: "punctuation.bracket"),
-                .literal("]", role: "punctuation.bracket"),
-                .literal("(", role: "punctuation.bracket"),
-                .literal(")", role: "punctuation.bracket")
-            ]
+                .field(production: "argument", name: "label", role: "property")
+            ] + Grammar.Highlight.operators("|", "=", "+=", "-=", "|>", "??", "==", "!=", "...", ".")
+                + Grammar.Highlight.delimiters(":", ";", ",")
+                + Grammar.Highlight.enclosures(.braces, .brackets, .parentheses)
         )
     }
 }
