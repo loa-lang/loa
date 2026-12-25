@@ -1,6 +1,6 @@
 import GrammarParsing
 import Loa
-import Testing
+import TestFlows
 
 enum LoaTestSuite {
     static let suite = TestSuite("loa", title: "Loa language") {

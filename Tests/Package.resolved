@@ -1,6 +1,24 @@
 {
-  "originHash" : "cdc37402f8f4f17305814d394975371e65bf2901cba8428e80e7298cfca8c759",
+  "originHash" : "ec69b880cb604ba5bea7a8e59100ce8d2406d1d34564595098558777a87c4547",
   "pins" : [
+    {
+      "identity" : "ansi",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/ANSI.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "e54aa7c3e993c0217978be04c8e92fce8cf072db"
+      }
+    },
+    {
+      "identity" : "arguments",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Arguments.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "ea7457b7371a010e806e18d19b8994d269bc3c2b"
+      }
+    },
     {
       "identity" : "atomos",
       "kind" : "remoteSourceControl",
@@ -8,6 +26,15 @@
       "state" : {
         "branch" : "master",
         "revision" : "857fa1b7d1975fe17d52e21c154f92ba5e696be3"
+      }
+    },
+    {
+      "identity" : "clipboard",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Clipboard",
+      "state" : {
+        "branch" : "master",
+        "revision" : "e0f24d43e142678f463f5a102a6f44726b549f34"
       }
     },
     {
@@ -65,6 +92,15 @@
       }
     },
     {
+      "identity" : "fuzzy",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Fuzzy.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "5dcc6dd2b21e5a73a11924bdd5f17aa1a84da918"
+      }
+    },
+    {
       "identity" : "grammar",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swift-langs/Grammar.git",
@@ -89,6 +125,24 @@
       "state" : {
         "branch" : "master",
         "revision" : "94f2821ff62503b71c345b8c087044d173390350"
+      }
+    },
+    {
+      "identity" : "matching",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Matching.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "3798342c3cc8d7fc7b5feb031242db3cb4d77a2f"
+      }
+    },
+    {
+      "identity" : "math",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Math.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "e13992ac1b882ed145b9db4837b0714a1c4bead4"
       }
     },
     {
@@ -146,12 +200,30 @@
       }
     },
     {
+      "identity" : "ranking",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Ranking.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "383fbc38e012c12875d392b3a1e712497a1335bf"
+      }
+    },
+    {
       "identity" : "readers",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swift-lco/Readers.git",
       "state" : {
         "branch" : "master",
         "revision" : "47030d9a4c38299e040ed8024908e2cf4aa96663"
+      }
+    },
+    {
+      "identity" : "reporting",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Reporting.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "a2224d70ab605c1d91318437998bb64ed35e0dde"
       }
     },
     {
@@ -164,6 +236,33 @@
       }
     },
     {
+      "identity" : "search",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Search.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "f97ddb088c3b5fe7a57596f7426fea6a4eee23e6"
+      }
+    },
+    {
+      "identity" : "strings",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Strings",
+      "state" : {
+        "branch" : "master",
+        "revision" : "cc7396a5c06e61a67eb48846a72dbe39dfff3305"
+      }
+    },
+    {
+      "identity" : "surface",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Surface.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "f55dafaad6b8ca53fd7a3ce3a8f0af6c31846a0c"
+      }
+    },
+    {
       "identity" : "syntax",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swift-langs/Syntax.git",
@@ -173,12 +272,39 @@
       }
     },
     {
+      "identity" : "terminal",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-lco/Terminal.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "b34c2e97bc617160f9558c2554a0885f6021f347"
+      }
+    },
+    {
+      "identity" : "testflows",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-tooling/TestFlows.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "94a2f8292c82f883764b896bbb0667ac6b8091df"
+      }
+    },
+    {
       "identity" : "testing",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swift-tooling/Testing.git",
       "state" : {
         "branch" : "master",
-        "revision" : "46974bc10780857c246586f5eca4a73dd5c21f4d"
+        "revision" : "b5ac60feecb7d1d19210f69393915fa58202a809"
+      }
+    },
+    {
+      "identity" : "tokens",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-langs/Tokens",
+      "state" : {
+        "branch" : "master",
+        "revision" : "1c0d1a3709915782007c48d50e2745f64fc877a7"
       }
     },
     {

@@ -1,6 +1,6 @@
 import Foundation
 import Loa
-import Testing
+import TestFlows
 
 extension LoaTestSuite {
     static let ledgerSuite = TestSuite("ledger", title: "Ledger: identities, entries and reuse") {

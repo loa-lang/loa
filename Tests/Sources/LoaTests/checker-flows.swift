@@ -1,5 +1,5 @@
 import Loa
-import Testing
+import TestFlows
 
 /// A small stand-in for the catalog Agentic will render from its capability descriptors.
 enum TestCatalog {

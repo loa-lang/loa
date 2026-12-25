@@ -1,6 +1,6 @@
 import Foundation
 import Loa
-import Testing
+import TestFlows
 
 enum SendFake {
     static let source = """

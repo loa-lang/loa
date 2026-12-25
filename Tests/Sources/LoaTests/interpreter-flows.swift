@@ -1,5 +1,5 @@
 import Loa
-import Testing
+import TestFlows
 
 /// Records every call and answers from a handler, as Agentic's dispatcher will.
 actor FakeExecutor: Loa.Executor {

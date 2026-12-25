@@ -1,5 +1,5 @@
 import Loa
-import Testing
+import TestFlows
 
 enum CommitFake {
     /// The commit example's shape: read state, ask about foreign files, commit.
